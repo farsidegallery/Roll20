@@ -1,0 +1,38 @@
+!scriptcards {{
+  +++Farsidelib+++
+
+  --#sourceToken|@{selected|token_id}
+  --#whisper|gm,self
+  --#title|[*S:t-name] — Split
+  --#emoteText|[*S:t-name] splits into two creatures at half hit points.
+
+  --/|Script Name : Creature Split
+  --/|Version     : 1.0.0
+  --/|Requires SC : TokenMod, ScriptCards Library Farsidelib
+  --/|Author      : Nick O. (YouTube)
+  --/|Modified By : Farsidegallery
+  --/|
+  --/|  Halves the selected token's current HP (floor), applies that HP to the original, and spawns a
+  --/|  duplicate token offset to the right with the same image, max HP, and reduced HP.
+  --/|
+
+  --/| ____________________ Begin Global User Variables -Update the variables below to your game settings. ___________________________________
+
+  --/|Pixels to offset the new token to the right of the source (Roll20 map units).
+  --&SpawnOffset|70
+
+  --/| ____________________ End Global User Variables ___________________________________________________________________________________________
+
+  -->far_LoadTokenMarkers|
+
+  --=currentHP|[*S:t-bar[&hpBar]_value]
+  --=reducedHP|[$currentHP]/2 {FLOOR}
+  --&barProp|bar[&hpBar]_value
+  --&barMaxProp|bar[&hpBar]_max
+
+  --!t:[*S:t-id]|[&barProp]:[$reducedHP]
+  --!ot:NewTID|name:"[*S:t-name]"|_pageid:[*S:t-_pageid]|left:[=[*S:t-left]+[&SpawnOffset]]|top:[*S:t-top]|width:[*S:t-width]|height:[*S:t-height]|represents:"[*S:character_id]"|imgsrc:"[*S:t-imgsrc]"|[&barProp]:[$reducedHP]|[&barMaxProp]:[*S:t-bar[&hpBar]_max]|showname:1
+
+  --*|[c][*S:t-name] split: each token now has [$reducedHP] HP (was [$currentHP]).[/c]
+  --X|
+}}
