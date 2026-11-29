@@ -1,29 +1,29 @@
 !script {{
   --/|Script Name : DarknessTrigger
-  --/|Version     : 1.2.0
+  --/|Version     : 1.3.0
   --/|Requires SC : ScriptCards 3.0.25+, snlib
   --/|Handout/file : Triggers/DarknessTrigger.scard (not Spells/Darkness.scard)
   --/|When a token overlaps a graphic named Darkness, suppress sight and token light emission until it leaves.
-  --/|Saves four flags as 0 or 1 in !DarknessSavedState (Eyes of Night pack pattern). Light distances are not changed.
-  --/|Save rules match UDL: bright defaults on unless explicitly false; night and emits default off unless explicitly true.
+  --/|Follow clouds: bar3_value = casterTID!@!cloudTID!@!followTID (empty follow = area). bar2_value 1 = sync move in progress.
+  --/|Cloud gmnotes: comma-separated token ids affected by that cloud only. After cloud reposition: restore all listed, then re-overlap apply.
+  --/|Saves four flags in !DarknessSavedState (Eyes of Night pack). Light distances are not changed.
   
   --/|=========================================================================================================
-  --/|Sight exempt (lights still off): repeating_traits in DarknessExemptFeats OR character attr Darkness_Exempt exactly 1.
-  --/|Emit exempt (sight still off): character attr Darkness_Emit_Exempt exactly 1 (homebrew items, Sun Blade overlap, etc.).
-  
-  --/|Both attrs exactly 1: save pack and darkness flag only, no TokenMod until exit (restore is a no-op if nothing changed).
-  --/|Use Darkness_Exempt and Darkness_Emit_Exempt for cases set/cleared by other scripts.
-  --/|If Darkness_Exempt is absent on the sheet, only the feat list is checked (avoids API log noise on every graphic change).
+  --/|Sight exempt: repeating_traits in DarknessExemptFeats OR Darkness_Exempt exactly 1.
+  --/|Emit exempt: Darkness_Emit_Exempt exactly 1.
+  --/|Both exempt attrs 1: save pack and darkness flag only, no TokenMod sight until exit.
+  --/|If Darkness_Exempt is absent, only the feat list is checked (less API noise).
   --/|=========================================================================================================
 
   --#hidecard|1
   
-  --/| ____________________ Trait exemptions (5e sheet repeating_traits exact name) ____________________
-  --/| Comma-separated trait names (must match fromstring delimiter; do not use ; in this list)
   --&DarknessExemptFeats|Devil's Sight,Eldritch Invocation: Devil's Sight,Mortal Bulwark,Form of Dread,The Undead: Form of Dread,Truesight,Blind Fighting
   
   --/|TRIGGER_REPLACEMENTS
   +++snlib+++
+  
+  --?"[*[&GraphicOld_id]:t-name]" -inc "Darkness"|>DarknessGraphicMoved|
+  -->DarknessFollowSync|
   
   --~count|array;pagetokens;tokens;[&GraphicOld_id];tprop:name~=Darkness
   --?"X[@tokens(0)]" -eq "XArrayError"|Skip
@@ -32,14 +32,12 @@
   
   -->LibSN_CHECK_TOKEN_OVERLAP|[@tokens(0)];[&GraphicOld_id];OLap
   
-  --/|Outside the cloud and not flagged — nothing to do
   --?[&OLap] -eq 0 -and "X[*[&GraphicOld_id]:darkness]" -ne "X1"|Skip
-  --/|Left the cloud but still flagged — restore
   --?[&OLap] -eq 0 -and "X[*[&GraphicOld_id]:darkness]" -eq "X1"|TurnOn
   
-  --/|Inside the cloud and already processed
   --?"X[*[&GraphicOld_id]:darkness]" -eq "X1"|Skip
   
+  --&DarkWorkId|[&GraphicOld_id]
   -->CheckDarknessExempt|
   -->CheckDarknessEmitExempt|
   --?[&DarknessExempt] -eq 1 -and [&DarknessEmitExempt] -eq 1|[
@@ -58,17 +56,18 @@
   --^Skip|
    
   --:TurnOn|
-   -->ClearDarkness|
-   --^Skip|
+  --&DarkWorkId|[&GraphicOld_id]
+  -->ClearDarkness|
+  --^Skip|
    
   --:CheckDarknessExempt|
    --&DarknessExempt|0
-   --?"X[*[&GraphicOld_id]:Darkness_Exempt]" -eq "X"|ExemptFeatLoop
-   --?"X[*[&GraphicOld_id]:Darkness_Exempt]" -eq "X1"|[
+   --?"X[*[&DarkWorkId]:Darkness_Exempt]" -eq "X"|ExemptFeatLoop
+   --?"X[*[&DarkWorkId]:Darkness_Exempt]" -eq "X1"|[
     --&DarknessExempt|1
     --^CheckDarknessExemptEnd|
    --]|
-   --?"[*[&GraphicOld_id]:Darkness_Exempt]" -eq "1"|[
+   --?"[*[&DarkWorkId]:Darkness_Exempt]" -eq "1"|[
     --&DarknessExempt|1
     --^CheckDarknessExemptEnd|
    --]|
@@ -80,83 +79,96 @@
     --]|
    --]|
    --?[@DarknessExemptArr(length)] -lt 1|CheckDarknessExemptEnd
-   --~|array;fromrepeatingsection;DarknessTraits;[*[&GraphicOld_id]:character_id];repeating_traits;name
-   --/| Devil's Sight: avoid apostrophe in array;indexof params (same gosub parse issue as far_FindFeat).
-   --%DarkDevil|foreach;DarknessTraits
-    --?"[&DarkDevil]" -inc "Devil" -and "[&DarkDevil]" -inc "Sight"|[
-     --&DarknessExempt|1
-     --^CheckDarknessExemptEnd|
-    --]|
-   --%|
-   --%ExemptFeat|foreach;DarknessExemptArr
-    --?"X[&ExemptFeat]" -eq "X"|ExemptFeatNext
-    --?"[&ExemptFeat]" -eq ""|ExemptFeatNext
-    --?[&DarknessExempt] -eq 1|ExemptFeatNext
-    --%DarkTrait|foreach;DarknessTraits
-     --?"[&DarkTrait]" -eq "[&ExemptFeat]"|[
-      --&DarknessExempt|1
-      --^CheckDarknessExemptEnd|
-     --]|
-    --%|
-    --:ExemptFeatNext|
-   --%|
+   --~|array;fromrepeatingsection;DarknessTraits;[*[&DarkWorkId]:character_id];repeating_traits;name
+   --~DarkTraitScan|array;getfirst;DarknessTraits
+   --:DarkDevilScan|
+   --?"X[&DarkTraitScan]" -eq "XArrayError"|ExemptFeatScan
+   --?"[&DarkTraitScan]" -inc "Devil" -and "[&DarkTraitScan]" -inc "Sight"|[
+    --&DarknessExempt|1
+    --^CheckDarknessExemptEnd|
+   --]|
+   --~DarkTraitScan|array;getnext;DarknessTraits
+   --^DarkDevilScan|
+   --:ExemptFeatScan|
+   --~ExemptFeat|array;getfirst;DarknessExemptArr
+   --:ExemptFeatScanLoop|
+   --?"X[&ExemptFeat]" -eq "XArrayError"|CheckDarknessExemptEnd
+   --?"X[&ExemptFeat]" -eq "X"|ExemptFeatScanNext
+   --?"[&ExemptFeat]" -eq ""|ExemptFeatScanNext
+   --?[&DarknessExempt] -eq 1|CheckDarknessExemptEnd
+   --~DarkTraitCmp|array;getfirst;DarknessTraits
+   --:ExemptTraitCmpLoop|
+   --?"X[&DarkTraitCmp]" -eq "XArrayError"|ExemptFeatScanNext
+   --?"[&DarkTraitCmp]" -eq "[&ExemptFeat]"|[
+    --&DarknessExempt|1
+    --^CheckDarknessExemptEnd|
+   --]|
+   --~DarkTraitCmp|array;getnext;DarknessTraits
+   --^ExemptTraitCmpLoop|
+   --:ExemptFeatScanNext|
+   --~ExemptFeat|array;getnext;DarknessExemptArr
+   --^ExemptFeatScanLoop|
    --:CheckDarknessExemptEnd|
    --<|
    
   --:CheckDarknessEmitExempt|
    --&DarknessEmitExempt|0
-   --?"X[*[&GraphicOld_id]:Darkness_Emit_Exempt]" -eq "X"|<|
-   --?"X[*[&GraphicOld_id]:Darkness_Emit_Exempt]" -eq "X1"|&DarknessEmitExempt;1
-   --?"[*[&GraphicOld_id]:Darkness_Emit_Exempt]" -eq "1"|&DarknessEmitExempt;1
+   --?"X[*[&DarkWorkId]:Darkness_Emit_Exempt]" -eq "X"|<|
+   --?"X[*[&DarkWorkId]:Darkness_Emit_Exempt]" -eq "X1"|&DarknessEmitExempt;1
+   --?"[*[&DarkWorkId]:Darkness_Emit_Exempt]" -eq "1"|&DarknessEmitExempt;1
    --<|
    
   --:SaveDarknessState|
    --&DarkSaveBright|1
-   --?"[*[&GraphicOld_id]:t-has_bright_light_vision]" -eq "false"|&DarkSaveBright;0
+   --?"[*[&DarkWorkId]:t-has_bright_light_vision]" -eq "false"|&DarkSaveBright;0
    --&DarkSaveNight|0
-   --?"[*[&GraphicOld_id]:t-has_night_vision]" -eq "true"|&DarkSaveNight;1
-   --?"[*[&GraphicOld_id]:t-has_night_vision]" -inc 1|&DarkSaveNight;1
+   --?"[*[&DarkWorkId]:t-has_night_vision]" -eq "true"|&DarkSaveNight;1
+   --?"[*[&DarkWorkId]:t-has_night_vision]" -inc 1|&DarkSaveNight;1
    --&DarkSaveEmitB|0
-   --?"[*[&GraphicOld_id]:t-emits_bright_light]" -eq "true"|&DarkSaveEmitB;1
-   --?"[*[&GraphicOld_id]:t-emits_bright_light]" -inc 1|&DarkSaveEmitB;1
+   --?"[*[&DarkWorkId]:t-emits_bright_light]" -eq "true"|&DarkSaveEmitB;1
+   --?"[*[&DarkWorkId]:t-emits_bright_light]" -inc 1|&DarkSaveEmitB;1
    --&DarkSaveEmitL|0
-   --?"[*[&GraphicOld_id]:t-emits_low_light]" -eq "true"|&DarkSaveEmitL;1
-   --?"[*[&GraphicOld_id]:t-emits_low_light]" -inc 1|&DarkSaveEmitL;1
+   --?"[*[&DarkWorkId]:t-emits_low_light]" -eq "true"|&DarkSaveEmitL;1
+   --?"[*[&DarkWorkId]:t-emits_low_light]" -inc 1|&DarkSaveEmitL;1
    --&DarkSavedState|[&DarkSaveBright]!@![&DarkSaveNight]!@![&DarkSaveEmitB]!@![&DarkSaveEmitL]
    --!a:[&DarkCharId]|!DarknessSavedState:[&DarkSavedState]|!darkness:1
    --<|
    
   --:ApplyDarknessMarkOnly|
-   --&DarkCharId|[*[&GraphicOld_id]:character_id]
+   --&DarkCharId|[*[&DarkWorkId]:character_id]
    -->SaveDarknessState|
+   -->DarknessTrackCloudMembers|
    --<|
    
   --:ApplyDarknessLightsOnly|
-   --&DarkCharId|[*[&GraphicOld_id]:character_id]
-   --&DarkTid|[*[&GraphicOld_id]:t-id]
+   --&DarkCharId|[*[&DarkWorkId]:character_id]
+   --&DarkTid|[*[&DarkWorkId]:t-id]
    -->SaveDarknessState|
    --!t:[&DarkTid]|emits_bright_light:false|emits_low_light:false
+   -->DarknessTrackCloudMembers|
    --<|
    
   --:ApplyDarknessSightOnly|
-   --&DarkCharId|[*[&GraphicOld_id]:character_id]
-   --&DarkTid|[*[&GraphicOld_id]:t-id]
+   --&DarkCharId|[*[&DarkWorkId]:character_id]
+   --&DarkTid|[*[&DarkWorkId]:t-id]
    -->SaveDarknessState|
    --!t:[&DarkTid]|has_bright_light_vision:false|has_night_vision:false
+   -->DarknessTrackCloudMembers|
    --<|
    
   --:ApplyDarkness|
-   --&DarkCharId|[*[&GraphicOld_id]:character_id]
-   --&DarkTid|[*[&GraphicOld_id]:t-id]
+   --&DarkCharId|[*[&DarkWorkId]:character_id]
+   --&DarkTid|[*[&DarkWorkId]:t-id]
    -->SaveDarknessState|
    --!t:[&DarkTid]|has_bright_light_vision:false|has_night_vision:false|emits_bright_light:false|emits_low_light:false
+   -->DarknessTrackCloudMembers|
    --<|
    
   --:ClearDarkness|
-   --&DarkCharId|[*[&GraphicOld_id]:character_id]
-   --&DarkTid|[*[&GraphicOld_id]:t-id]
-   --?"X[*[&GraphicOld_id]:DarknessSavedState]" -ne "X"|[
-    --~DarkRestore|string;split;!@!;[*[&GraphicOld_id]:DarknessSavedState]
+   --&DarkCharId|[*[&DarkWorkId]:character_id]
+   --&DarkTid|[*[&DarkWorkId]:t-id]
+   --?"X[*[&DarkWorkId]:DarknessSavedState]" -ne "X"|[
+    --~DarkRestore|string;split;!@!;[*[&DarkWorkId]:DarknessSavedState]
     --&DarkRestBright|true
     --?"[&DarkRestore1]" -eq "0"|&DarkRestBright;false
     --?"[&DarkRestore1]" -eq "false"|&DarkRestBright;false
@@ -172,6 +184,167 @@
     --!t:[&DarkTid]|has_bright_light_vision:[&DarkRestBright]|has_night_vision:[&DarkRestNight]|emits_bright_light:[&DarkRestEmitB]|emits_low_light:[&DarkRestEmitL]
    --]|
    --!a:[&DarkCharId]|!darkness:0|!DarknessSavedState:**|!DarknessEmitsBright:**|!DarknessEmitsLow:**|!DarknessBrightDist:**|!DarknessLowDist:**|!DarknessSightPack:**|!DarknessVisionOff:**
+   --~count|array;pagetokens;tokens;[&DarkWorkId];tprop:name~=Darkness
+   --?"X[@tokens(0)]" -ne "XArrayError"|[
+    --~DarkClrTok|array;getfirst;tokens
+    --:DarkClrLoop|
+    --?"X[&DarkClrTok]" -eq "XArrayError"|DarkClrDone
+    -->DarknessMembersRemove|[&DarkClrTok];[&DarkWorkId]
+    --~DarkClrTok|array;getnext;tokens
+    --^DarkClrLoop|
+    --:DarkClrDone|
+   --]|
+   --<|
+   
+  --/| ____________________ Follow sync + cloud reposition ____________________
+  
+  --:DarknessGraphicMoved|
+   --?"X[*[&GraphicOld_id]:t-bar3_value]" -ne "X"|[
+    --~DarkSelfPack|string;split;!@!;[*[&GraphicOld_id]:t-bar3_value]
+    --?"[&DarkSelfPack2]" -eq "[&GraphicOld_id]"|[
+     --?"[*[&GraphicOld_id]:t-bar2_value]" -eq 1|Skip|
+     -->DarknessCloudReposition|[&GraphicOld_id]
+    --]|
+   --]|
+   --^Skip|
+  
+  --:DarknessFollowSync|
+   --~count|array;pagetokens;DarkFollowArr;[&GraphicOld_id];tprop:name~=Darkness
+   --?"X[@DarkFollowArr(0)]" -eq "XArrayError"|<|
+   --~DarkFollowCloud|array;getfirst;DarkFollowArr
+   --:DarkFollowLoop|
+   --?"X[&DarkFollowCloud]" -eq "XArrayError"|<|
+   --&DarkCloudId|[&DarkFollowCloud]
+   --?"X[*[&DarkCloudId]:t-bar3_value]" -eq "X"|DarkFollowNext
+   --~DarkFollowPack|string;split;!@!;[*[&DarkCloudId]:t-bar3_value]
+   --?"X[&DarkFollowPack3]" -eq "X"|DarkFollowNext
+   --?"[&DarkFollowPack3]" -eq ""|DarkFollowNext
+   --?"[&DarkFollowPack3]" -ne "[&GraphicOld_id]"|DarkFollowNext
+   --!t:[&DarkCloudId]|bar2_value:1|left:[*[&GraphicOld_id]:t-left]|top:[*[&GraphicOld_id]:t-top]
+   --!t:[&DarkCloudId]|bar2_value:0
+   -->DarknessCloudReposition|[&DarkCloudId]
+   --:DarkFollowNext|
+   --~DarkFollowCloud|array;getnext;DarkFollowArr
+   --^DarkFollowLoop|
+   --<|
+   
+  --/| Restore everyone in gmnotes, clear list, re-apply all tokens overlapping the cloud (settled position).
+  --:DarknessCloudReposition|cloudId
+   --&DarkRescanCloudId|[%1%]
+   -->DarknessMembersRead|[&DarkRescanCloudId];DarkMemRestore
+   --~DarkMemTok|array;getfirst;DarkMemRestore
+   --:DarkRestoreLoop|
+   --?"X[&DarkMemTok]" -eq "XArrayError"|DarkRestoreDone
+   --&DarkWorkId|[&DarkMemTok]
+   --?"X[*[&DarkWorkId]:character_id]" -eq "X"|DarkRestoreNext
+   -->DarknessStillInsideOtherCloud|[&DarkRescanCloudId];[&DarkWorkId];DarkOtherHit
+   --?[&DarkOtherHit] -eq 0 -and "X[*[&DarkWorkId]:darkness]" -eq "X1"|>ClearDarkness
+   --:DarkRestoreNext|
+   --~DarkMemTok|array;getnext;DarkMemRestore
+   --^DarkRestoreLoop|
+   --:DarkRestoreDone|
+   --~|array;define;DarkMemEmpty
+   -->DarknessMembersWrite|[&DarkRescanCloudId];DarkMemEmpty
+   --~|array;pagetokens;DarkPageTokens;[&DarkRescanCloudId]
+   --~DarkPageCand|array;getfirst;DarkPageTokens
+   --:DarkApplyLoop|
+   --?"X[&DarkPageCand]" -eq "XArrayError"|DarkApplyDone
+   --?"X[*[&DarkPageCand]:character_id]" -eq "X"|DarkApplyNext
+   --?"[*[&DarkPageCand]:t-name]" -inc "Darkness"|DarkApplyNext
+   --?"[&DarkPageCand]" -eq "[&DarkRescanCloudId]"|DarkApplyNext
+   --?"[*[&DarkPageCand]:t-layer]" -ne objects -and "[*[&DarkPageCand]:t-layer]" -ne gmlayer"|DarkApplyNext
+   --&DarkWorkId|[&DarkPageCand]
+   -->LibSN_CHECK_TOKEN_OVERLAP|[&DarkRescanCloudId];[&DarkWorkId];DarkApplyOLap
+   --?[&DarkApplyOLap] -eq 0|DarkApplyNext
+   -->DarknessRescanApply|[&DarkRescanCloudId]
+   --:DarkApplyNext|
+   --~DarkPageCand|array;getnext;DarkPageTokens
+   --^DarkApplyLoop|
+   --:DarkApplyDone|
+   --<|
+   
+  --:DarknessRescanApply|cloudId
+   --&DarkRescanCloudId|[%1%]
+   -->CheckDarknessExempt|
+   -->CheckDarknessEmitExempt|
+   --?[&DarknessExempt] -eq 1 -and [&DarknessEmitExempt] -eq 1|[
+    -->ApplyDarknessMarkOnly|
+    --^DarknessRescanApplyEnd|
+   --]|
+   --?[&DarknessExempt] -eq 1|[
+    -->ApplyDarknessLightsOnly|
+    --^DarknessRescanApplyEnd|
+   --]|
+   --?[&DarknessEmitExempt] -eq 1|[
+    -->ApplyDarknessSightOnly|
+    --^DarknessRescanApplyEnd|
+   --]|
+   -->ApplyDarkness|
+   --:DarknessRescanApplyEnd|
+   --<|
+   
+  --:DarknessStillInsideOtherCloud|skipCloudId;tokenId;resultVar
+   --&DarkSkipCloudId|[%1%]
+   --&[%3%]|0
+   --~count|array;pagetokens;tokens;[%2%];tprop:name~=Darkness
+   --?"X[@tokens(0)]" -eq "XArrayError"|<|
+   --~DarkOtherCloud|array;getfirst;tokens
+   --:DarkOtherLoop|
+   --?"X[&DarkOtherCloud]" -eq "XArrayError"|<|
+   --?"[&DarkOtherCloud]" -eq "[&DarkSkipCloudId]"|DarkOtherNext
+   -->LibSN_CHECK_TOKEN_OVERLAP|[&DarkOtherCloud];[%2%];DarkOtherOLap
+   --?[&DarkOtherOLap] -eq 1|&[%3%];1
+   --:DarkOtherNext|
+   --~DarkOtherCloud|array;getnext;tokens
+   --^DarkOtherLoop|
+   --<|
+   
+  --/| ____________________ gmnotes membership (comma-separated token ids) ____________________
+  
+  --:DarknessMembersRead|cloudId;arrayVarName
+   --&DarkGmCloud|[%1%]
+   --&DarkGmRaw|[*[&DarkGmCloud]:t-gmnotes]
+   --?"X[&DarkGmRaw]" -eq "X"|&DarkGmRaw;
+   --~|array;define;[%2%]
+   --?"[&DarkGmRaw]" -ne ""|[
+    --~|array;fromstring;[%2%];,;[&DarkGmRaw]
+   --]|
+   --<|
+   
+  --:DarknessMembersWrite|cloudId;arrayVarName
+   --~DarkGmOut|array;stringify;[%2%];,
+   --!t:[%1%]|gmnotes:[&DarkGmOut]
+   --<|
+   
+  --:DarknessMembersAdd|cloudId;tokenId
+   -->DarknessMembersRead|[%1%];DarkMemWork
+   --~DarkMemIdx|array;indexof;DarkMemWork;[%2%]
+   --?"[&DarkMemIdx]" -ne ArrayError|DarknessMembersAddEnd
+   --~|array;add;DarkMemWork;[%2%]
+   -->DarknessMembersWrite|[%1%];DarkMemWork
+   --:DarknessMembersAddEnd|
+   --<|
+   
+  --:DarknessMembersRemove|cloudId;tokenId
+   -->DarknessMembersRead|[%1%];DarkMemWork
+   --~DarkMemIdx|array;indexof;DarkMemWork;[%2%]
+   --?"[&DarkMemIdx]" -eq ArrayError|DarknessMembersRemoveEnd
+   --~|array;removeat;DarkMemWork;[&DarkMemIdx]
+   -->DarknessMembersWrite|[%1%];DarkMemWork
+   --:DarknessMembersRemoveEnd|
+   --<|
+   
+  --:DarknessTrackCloudMembers|
+   --~count|array;pagetokens;tokens;[&DarkWorkId];tprop:name~=Darkness
+   --?"X[@tokens(0)]" -eq "XArrayError"|<|
+   --~DarkTrkCloud|array;getfirst;tokens
+   --:DarkTrkLoop|
+   --?"X[&DarkTrkCloud]" -eq "XArrayError"|<|
+   --&DarkTrkCloudId|[&DarkTrkCloud]
+   -->LibSN_CHECK_TOKEN_OVERLAP|[&DarkTrkCloudId];[&DarkWorkId];DarkTrkOLap
+   --?[&DarkTrkOLap] -eq 1|>DarknessMembersAdd;[&DarkTrkCloudId];[&DarkWorkId]
+   --~DarkTrkCloud|array;getnext;tokens
+   --^DarkTrkLoop|
    --<|
   
   --:Skip|
