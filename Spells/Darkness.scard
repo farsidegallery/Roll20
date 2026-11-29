@@ -2,35 +2,46 @@
   +++5Elib;snlib;Farsidelib+++
   
   --#sourceToken|@{selected|token_id}
-  --#reentrant|My Cool Script @{selected|character_id}
+  --&SavedSourceToken|@{selected|token_id}
+  --&CasterToken|[*S:t-id]
+  --#reentrant|Darkness @{selected|character_id}
   --#whisper|self,gm
   
   --/|Script Name : Darkness
-  --/|Version     : 1.1.0
+  --/|Version     : 1.3.0
   --/|Modified By : Farsidegallery
   --/|  
-  --/|  Script prompts user for spell level used and makes sure the slot is available and spawn the designated token to the VTT.
-  --/|  It will deduct 1 spell slot from the appropriate level
+  --/|  Comment lines still run through ScriptCards text expansion. Do not put roll or variable syntax in comments.
+  --/|  2nd-level spell: verifies a slot is available, then area placement or creature/object follow cast.
+  --/|  Cloud bar3: casterTID!@!cloudTID!@!followTID (empty follow on area). gmnotes lists affected token ids; DarknessTrigger v1.3.0 maintains both.
+  --/|  Cloud spawn sets fadeOnOverlap and fadeOpacity (50%) for when Roll20 conditional fade works again on the server.
+  --/|  Deducts one 2nd-level slot on successful cast (MinimumSpellLevel).
   --/|
   
   --/| ____________________ Begin Global User Variables -Update the variables below to your game settings. ___________________________________
   
   --&SpellName|Darkness
   --&MinimumSpellLevel|2
-  --&damageType|poison
   
-  --/|Enter marker used for Concentration.
-  --&ConcentrationMarker|Concentrating::7409928
-  
-  --/|Enter Character used for Darkness.
+  --/| Journal mule for the cloud (exact name). Keith Curtis API uses Darkness Effect, which is separate.
   --&CharName|Darkness
+  --/| Optional: paste cloud mule character_id to skip name lookup entirely.
+  --&SummonCharID|
   --&Darklink|https://files.d20.io/images/473140603/g0Tb_GfpOUB3IARVXKm4lw/med.webm?1769364874
   
-  --/|Use ScriptCards (1) or SpawnDefaultToken (2) to place the Charm Person Character on the VTT?
+  --/| Cloud ScriptCards spawn uses top-left on target token and width height times 7 (area placement and follow anchor).
+  --/| CloudDiameterCells and shifts apply only when SpawnScript is 2 (SpawnDefaultToken).
+  --&CloudDiameterCells|6
+  --&DarkVisualShiftCellsX|0
+  --&DarkVisualShiftCellsY|0
+  
+  --/|Use ScriptCards (1) or SpawnDefaultToken (2) to place the Darkness journal character on the VTT?
   --&SpawnScript|1
   
   --/| Place the name and URL of your spell target token here.
   --&SpellTargetToken|Spell Token
+  --/| Optional: paste Spell Token journal character_id to skip name lookup (see also SummonCharID for Darkness).
+  --&AOETargetCharID|
   --&URLlink|https://files.d20.io/images/469753332/ew1SU1DcQK4eborJlOqNQw/original.png
       
   --/| ____________________ End Global User Variables ___________________________________________________________________________________________
@@ -45,99 +56,285 @@
   --&oparen|(
   --&cparen|)
 
+  -->far_LoadTokenMarkers|
+ 
   --#title|[&SpellName]
   --&TokenName|[*S:character_name] [&CharName]
   --Rfind|[*S:character_id];[&SpellName];repeating_spell-[&MinimumSpellLevel];spellname
   --?"[*R:spellname]" -eq "NoRepeatingAttributeLoaded"|>far_FatalError;Spell Not Found;ERROR;Could not find a level [&MinimumSpellLevel] spell named [&SpellName]
   -->far_GetAvailableSpellLevels|[*S:character_id];[&MinimumSpellLevel];SpellCastLevel
   --?[@SpellCastLevel(length)] -eq 0|>far_FatalError;No Spell Slots Available;ERROR;No spell slots are available to cast [&SpellName]
-  -->GetCharID|"[&SpellTargetToken]";AOETargetID
+  --?"[&reentryval]" -eq "Remove"|Remove|
+  -->ResolveAOETargetChar|
+  -->ResolveSummonChar|
   -->ChooseFunction|
   --X|
   
   --:ChooseFunction|
-   --+Choose Function: |[rbutton]New Cast::New[/rbutton][rbutton]Dismiss::Remove[/rbutton]
+   --+Choose Function: |[rbutton]New Cast::CAST_SPELL[/rbutton][rbutton]Dismiss::Remove[/rbutton]
    --X|
   
-  --:New| 
-   -->CAST_SPELL|
+  --:PlaceDarkness|
+   --#sourceToken|[&CasterToken]
+   --?"X[&CasterToken]" -eq "X" -or "[&CasterToken]" -eq ""|&CasterToken;[&SavedSourceToken]
+   --?"X[&DarkFollowTID]" -ne "X" -and "[&DarkFollowTID]" -ne ""|[
+    --#targettoken|[&DarkFollowTID]
+   --]|
+   --?"X[&DarkFollowTID]" -eq "X" -or "[&DarkFollowTID]" -eq ""|[
+    --#targettoken|[&reentryval]
+   --]|
    --#emoteText|[*S:character_name] Casts [&SpellName] at Spell Level [&MinimumSpellLevel]!
    --#leftsub|Level: [&MinimumSpellLevel]
    --#rightsub|[*R:spellrange]
    --?[*R:spellconcentration] -inc 1|&duration;[*R:spellduration] [b](Concentration)[/b]|&duration;[*R:spellduration]
    --&desc|[*R:spelldescription]
-   -->GetCharID|"[&CharName]";SummonID
-   --!a:[*S:character_id]|!ConcentrationSpell:[&TokenName]
-   -->LibSN_ADD_STATUS_MARKER|[*S:t-id];[&ConcentrationMarker];10
-
+   --?"X[&SummonID]" -eq "X" -or "[&SummonID]" -eq ""|>ResolveSummonID
+   --^PlaceDarknessAfterSummon|
+   --:ResolveSummonID|
+   -->ResolveSummonChar|
+   --:PlaceDarknessAfterSummon|
    -->far_FIND_CLASS_LEVEL|[*S:character_id];Sorcerer;SLevel
-   --?"X[&SLevel]" -eq "X0"|ChooseLevel
-   -->far_FindFeat|[*S:character_id];"Metamagic: Twinned Spell";TwinFeatFlag
-   -->far_FindFeat|[*S:character_id];"Metamagic: Empowered Spell";EmpowerFeatFlag
+   --?"X[&SLevel]" -eq "X0"|SkipSorcerer
    -->far_FindFeat|[*S:character_id];"Wild Magic Surge";WildFeatFlag
-
-   --/|SPAWN Darkness Token
+   --:SkipSorcerer|
+   --/| SPAWN Darkness Token. Follow cast uses the SpawnFollow label on the conditional line below.
    --:SpawnToken|
+   --?"X[&DarkFollowTID]" -ne "X" -and "[&DarkFollowTID]" -ne ""|SpawnFollow|
+   --/| Area placement (v1.1.0 inline geometry on #targettoken)
+   --#targettoken|[&reentryval]
+   --?"X[&reentryval]" -eq "X"|>far_FatalError;Cloud placement;ERROR;Select the spell placement token and try again.
+   --?[*T:t-width] -le 0|>far_FatalError;Cloud placement;ERROR;Could not read placement token size.
 	--?[&SpawnScript] -eq 2|[
-	 --@forselected+|Spawn _name|[&CharName] _qty|1 _targets|1,FX Spawn Selection _offset|0,0 _force|yes _size|10 _tokenProps|name:[&TokenName],showname:false,showplayers_name:false _order|toBack _bar1|KeepLink _fx|nova-magic _expand|15,30 {^&select [&TB]target|token_id[&cbrace]}
+	 --@forselected+|Spawn _name|[&CharName] _qty|1 _targets|1,FX Spawn Selection _offset|0,0 _force|yes _size|7 _tokenProps|name:[&TokenName],showname:false,showplayers_name:false _order|toBack _bar1|KeepLink _fx|nova-magic _expand|15,30 {^&select [&TB]target|token_id[&cbrace]}
 	 --]|
-	 
 	--?[&SpawnScript] -eq 1|[
-	 --!ot:CloudTID|name:"[&TokenName]"|left:[*T:t-left]|top:[*T:t-top]|width:[=[*T:t-width]*7]|height:[=[*T:t-height]*7]|imgsrc:"[&Darklink]"|bar1_value:1|represents:[&SummonID]|showname:false
-	 --@token-mod| _ids [&CloudTID] _off fadeOnOverlap _set layer|foreground
+	 --!ot:CloudTID|name:"[&TokenName]"|_pageid:[*T:t-_pageid]|left:[*T:t-left]|top:[*T:t-top]|width:[=[*T:t-width]*7]|height:[=[*T:t-height]*7]|imgsrc:"[&Darklink]"|bar1_value:1|bar2_value:0|gmnotes:|represents:[&SummonID]|showname:false
+	 --!t:[&CloudTID]|layer:foreground|fadeOnOverlap:false
+	 --&DarkBar3Pack|[&CasterToken]!@![&CloudTID]!@!
+	 --!t:[&CloudTID]|bar3_value:[&DarkBar3Pack]
 	 --]|
+   --^SpawnTokenDone|
+   --:SpawnFollow|
+   --#targettoken|[&DarkFollowTID]
+   --?[*T:t-width] -le 0|>far_FatalError;Cloud placement;ERROR;Could not read follow target position or size. Re-select the creature or object token and try again.
+	--?[&SpawnScript] -eq 2|[
+	 --@forselected+|Spawn _name|[&CharName] _qty|1 _targets|1,FX Spawn Selection _offset|0,0 _force|yes _size|7 _tokenProps|name:[&TokenName],showname:false,showplayers_name:false _order|toBack _bar1|KeepLink _fx|nova-magic _expand|15,30 {^&select [&TB]target|token_id[&cbrace]}
+	 --]|
+	--?[&SpawnScript] -eq 1|[
+	 --!ot:CloudTID|name:"[&TokenName]"|_pageid:[*T:t-_pageid]|left:[*T:t-left]|top:[*T:t-top]|width:[=[*T:t-width]*7]|height:[=[*T:t-height]*7]|imgsrc:"[&Darklink]"|bar1_value:1|bar2_value:0|gmnotes:|represents:[&SummonID]|showname:false
+	 --!t:[&CloudTID]|layer:foreground|fadeOnOverlap:false
+	 --&DarkBar3Pack|[&CasterToken]!@![&CloudTID]!@![&DarkFollowTID]
+	 --!t:[&CloudTID]|bar3_value:[&DarkBar3Pack]
+	 --]|
+   --:SpawnTokenDone|
+   --!a:[*S:character_id]|!ConcentrationSpell:[&SpellName]
+   --!a:[*S:character_id]|ConcentrationSpellTargetToken:[&TokenName]
+   -->LibSN_ADD_STATUS_MARKER|[*S:t-id];[&ConcentrationMarker];10
     -->SetDarkAbility|
     -->Output|
     --X|
    
   --/| ____________________ Procedures_______________________________________________________________________________________
   
+  --:ResolveAOETargetChar|
+   --?"X[&AOETargetCharID]" -ne "X" -and "[&AOETargetCharID]" -ne ""|[
+    --&AOETargetID|[&AOETargetCharID]
+   --]|
+   --?"X[&AOETargetCharID]" -eq "X" -or "[&AOETargetCharID]" -eq ""|[
+    -->GetCharID|"[&SpellTargetToken]";AOETargetID
+   --]|
+   --<|
+  
+  --:ResolveSummonChar|
+   --?"X[&SummonCharID]" -ne "X" -and "[&SummonCharID]" -ne ""|[
+    --&SummonID|[&SummonCharID]
+   --]|
+   --?"X[&SummonCharID]" -eq "X" -or "[&SummonCharID]" -eq ""|[
+    -->GetCharID|"[&CharName]";SummonID
+   --]|
+   --<|
+  
   --:GetCharID|CharacterName;StringVariableForCharID
-   --~|array;objects:character;SpiritCharArr;[%1%]
-   --?[@SpiritCharArr(length)] -ne 1|>far_LogFatalError;Could not find character named [%1%]
-   --&[%2%]|[@SpiritCharArr(0)]
+   --/| Prefix journal search, then exact name length and name match. Use string length property, not string-length roll tricks.
+   --~|array;objects:character;PrefixCharArr;[%1%]
+   --&GetCharMatchName|[&CharName]
+   --?"[%1%]" -ne "[&CharName]"|&GetCharMatchName;[%1%]
+   --&GetCharMatchCount|0
+   --&GetCharMatchId|
+   --?"X[@PrefixCharArr(0)]" -eq "XArrayError"|GetCharIDFinish
+   --%GCI|foreach;PrefixCharArr
+    --&ThisCharId|[&GCI]
+    --&ThisCharName|[*O:[&ThisCharId]:character:name]
+    --~ThisCharName|string;trim;[&ThisCharName]
+    --?"[&ThisCharName(length)]" -ne "[&GetCharMatchName(length)]"|GetCharIDLoopNext
+    --?"[&ThisCharName]" -ne "[&GetCharMatchName]"|GetCharIDLoopNext
+    --?[&GetCharMatchCount] -eq 0|[
+     --&GetCharMatchId|[&ThisCharId]
+     --&GetCharMatchCount|1
+     --^GetCharIDLoopNext|
+    --]|
+    --&GetCharMatchCount|2
+    --:GetCharIDLoopNext|
+   --%|
+   --:GetCharIDFinish|
+   --?[&GetCharMatchCount] -eq 0|>far_LogFatalError;Journal character [%1%];ERROR;No journal character named exactly [%1%]. Create one, or paste character_id into [b]SummonCharID[/b] (cloud) or [b]AOETargetCharID[/b] (Spell Token).
+   --?[&GetCharMatchCount] -gt 1|>far_LogFatalError;Journal character [%1%];ERROR;Found [&GetCharMatchCount] journal characters for [%1%]. Archive or rename duplicates, or set [b]SummonCharID[/b] / [b]AOETargetCharID[/b].
+   --&[%2%]|[&GetCharMatchId]
    --<|
   
   --:CAST_SPELL|
+   --#sourceToken|[&CasterToken]
+   --?"X[&CasterToken]" -eq "X" -or "[&CasterToken]" -eq ""|&CasterToken;[&SavedSourceToken]
+   --+|[c][b]Darkness target[/b][/c]
+   --+|[c][rbutton]Point in range (area)::CastArea[/rbutton][rbutton]Creature or object::CastFollow[/rbutton][/c]
+   --X|
+  
+  --:CastArea|
+   --&DarkFollowTID|
+   --&DarkFollowName|
+   --&PlaceLeft|
+   --&PlaceTop|
+   --&PlaceWidth|
+   --&PlaceHeight|
+   --#sourceToken|[&CasterToken]
+   --?"X[&CasterToken]" -eq "X" -or "[&CasterToken]" -eq ""|&CasterToken;[&SavedSourceToken]
    --+|Move Spell Token to desired location and then target it by casting the spell.
-   --/| (1) Spawn the effect template and find the ID for it
-   --!ot:NewTID|name:"[&SpellTargetToken]"|_pageid:[*S:t-_pageid]|left:[=[*S:t-left]+70]|top:[*S:t-top]|width:[*S:t-width]|height:[*S:t-height]|imgsrc:"[&URLlink]"|bar1_value:1|represents:"[&SpellTargetToken]"|showname:0|t-aura1_radius:15|t-aura1_color:#d0e0e3
+   --!ot:NewTID|name:"[&SpellTargetToken]"|_pageid:[*S:t-_pageid]|left:[=[*S:t-left]+70]|top:[*S:t-top]|width:[*S:t-width]|height:[*S:t-height]|imgsrc:"[&URLlink]"|bar1_value:1|represents:[&AOETargetID]|showname:0|t-aura1_radius:15|t-aura1_color:#d0e0e3
+   --&PlacementTID|[&NewTID]
    --z:graphic:[&NewTID]|foreground
    -->SetAbility|
    --+Target: |[rbutton]Target the Spell Token.::SetTarget;[&TB]target|token_id}[/rbutton]
    --X|
   
-  --:SetTarget|
+  --:CastFollow|
+   --&DarkFollowTID|
+   --&DarkFollowName|
+   --&PlaceLeft|
+   --&PlaceTop|
+   --&PlaceWidth|
+   --&PlaceHeight|
+   --#sourceToken|[&CasterToken]
+   --?"X[&CasterToken]" -eq "X" -or "[&CasterToken]" -eq ""|&CasterToken;[&SavedSourceToken]
+   --+|[c]Select the creature or object to center the darkness on.[/c]
+   --+|[c][rbutton]Target::SetFollowTarget;[&TB]target|token_id}[/rbutton][/c]
+   --X|
+  
+  --:SetFollowTarget|
+   --#sourceToken|[&CasterToken]
+   --?"X[&CasterToken]" -eq "X" -or "[&CasterToken]" -eq ""|&CasterToken;[&SavedSourceToken]
+   --?"X[&reentryval]" -eq "X"|>far_FatalError;Wrong Target;ERROR;Select a map token to follow.
+   --&DarkFollowTID|[&reentryval]
    --#targettoken|[&reentryval]
-   --&SleepTarget|[*T:t-id]
-   --&TargetName|[*T:character_name]
-   --?"[&TargetName]" -eq "[&SpellTargetToken]"|New
+   --&DarkFollowName|[*T:t-name]
+   --&DarkSpawnPageId|[*T:t-_pageid]
+   --&PlaceLeft|[*T:t-left]
+   --&PlaceTop|[*T:t-top]
+   --&PlaceWidth|[*T:t-width]
+   --&PlaceHeight|[*T:t-height]
+   --^PlaceDarkness|
+  
+  --:SetTarget|
+   --#sourceToken|[&CasterToken]
+   --?"X[&CasterToken]" -eq "X" -or "[&CasterToken]" -eq ""|&CasterToken;[&SavedSourceToken]
+   --?"X[&reentryval]" -eq "X"|>far_FatalError;Wrong Target;ERROR;Click Target the Spell Token, then select the placement token.
+   --#targettoken|[&reentryval]
+   --&TargetName|[*T:t-name]
+   --?"X[&PlacementTID]" -ne "X" -and "[&PlacementTID]" -ne "" -and "[&reentryval]" -eq "[&PlacementTID]"|PlaceDarkness
+   --?"[&TargetName]" -eq "[&SpellTargetToken]"|PlaceDarkness
+   -->far_FatalError|Wrong Target;ERROR;Target the spell placement token.
    --<|
   
   --:Output|
+   --#sourceToken|[&CasterToken]
+   --?"X[&CasterToken]" -eq "X" -or "[&CasterToken]" -eq ""|&CasterToken;[&SavedSourceToken]
    --~count|array;pagetokens;tokens;[*S:t-id];tprop:name=[&SpellTargetToken]
    --~|object;token;delete;[@tokens(0)]   
    --#whisper|
    --+|[*S:character_name] summons [&SpellName]!
+   --?"X[&DarkFollowTID]" -ne "X" -and "[&DarkFollowTID]" -ne ""|[
+    --#targettoken|[&DarkFollowTID]
+    --&DarkFollowDisplay|[*T:t-name]
+    --?"X[&DarkFollowDisplay]" -eq "X" -or "[&DarkFollowDisplay]" -eq ""|&DarkFollowDisplay;[*T:character_name]
+    --+Anchored to: |[&DarkFollowDisplay]
+   --]|
    --+|[br]
    
    --?"X[$WildFeatFlag]" -eq "X1" -and [&MinimumSpellLevel] -ge 1|>far_WildTable
    
    --+Duration: |[&duration]
    --+Desc: |[&desc]
+   --+|[br]
    -->far_DeductSpellSlot|[*S:t-id];[&MinimumSpellLevel]
    --X|
   
   --:Remove|
-   --&TokenName|[*S:character_name] [&CharName]
-   --~count|array;pagetokens;tokens;[*S:t-id];tprop:name=[&TokenName]
-   --~|object;token;delete;[@tokens(0)]
    --#whisper|
+   --#sourceToken|[&CasterToken]
+   --?"X[&CasterToken]" -eq "X" -or "[&CasterToken]" -eq ""|&CasterToken;[&SavedSourceToken]
+   --&TokenName|[*S:character_name] [&CharName]
+   --?"X[*S:ConcentrationSpell]" -eq "X" -or "[*S:ConcentrationSpell]" -eq ""|[
+    --+|[&SpellName] is not active.
+    --X|
+   --]|
+   --?"[*S:ConcentrationSpell]" -ne "[&SpellName]" -and "[*S:ConcentrationSpell]" -ne "[&TokenName]"|[
+    --+|[&SpellName] is not active.
+    --X|
+   --]|
+   --~count|array;pagetokens;DarkCloudArr;[*S:t-id];tprop:name=[&TokenName]
+   --?"X[@DarkCloudArr(0)]" -eq "XArrayError" -or "[@DarkCloudArr(length)]" -lt 1"|[
+    --+|[&SpellName] cloud not found; clearing concentration.
+    -->LibSN_REMOVE_STATUS_MARKER|[*S:t-id];[&ConcentrationMarker]
+    --!a:[*S:character_id]|!ConcentrationSpell:**
+    --!a:[*S:character_id]|ConcentrationSpellTargetToken:**
+    --X|
+   --]|
+   --&DarkCloudTid|[@DarkCloudArr(0)]
+   -->DarkDismissRestoreMembers|[&DarkCloudTid]
+   --~|object;token;delete;[&DarkCloudTid]
    --#emotetext|[&CharName] vanishes!
    --+|[*S:character_name] is no longer concentrating.
    -->LibSN_REMOVE_STATUS_MARKER|[*S:t-id];[&ConcentrationMarker]
    --!a:[*S:character_id]|!ConcentrationSpell:**
+   --!a:[*S:character_id]|ConcentrationSpellTargetToken:**
    --X|
+
+  --:DarkDismissRestoreMembers|cloud-token-id
+   --&DarkGmRaw|[*[%1%]:t-gmnotes]
+   --?"X[&DarkGmRaw]" -eq "X"|&DarkGmRaw;
+   --?"[&DarkGmRaw]" -eq ""|<|
+   --?"[&DarkGmRaw]" -inc "{"|<|
+   --?"[&DarkGmRaw]" -inc "[{"|<|
+   --~|array;fromstring;DarkMemArr;,;[&DarkGmRaw]
+   --?[@DarkMemArr(length)] -lt 1|<|
+   --%DarkMemLoop|foreach;DarkMemArr
+    -->DarkDismissRestoreToken|[&DarkMemLoop]
+   --%|
+   --<|
+
+  --:DarkDismissRestoreToken|token-id
+   --&DarkWorkId|[%1%]
+   --?"X[&DarkWorkId]" -eq "X" -or "[&DarkWorkId]" -eq ""|<|
+   --?"X[*[&DarkWorkId]:character_id]" -eq "X"|<|
+   --&DarkCharId|[*[&DarkWorkId]:character_id]
+   --&DarkTid|[*[&DarkWorkId]:t-id]
+   --?"X[*[&DarkWorkId]:DarknessSavedState]" -ne "X" -and "[*[&DarkWorkId]:DarknessSavedState]" -ne "" -and "[*[&DarkWorkId]:DarknessSavedState]" -ne "**"|[
+    --~DarkRestore|string;split;!@!;[*[&DarkWorkId]:DarknessSavedState]
+    --&DarkRestBright|true
+    --?"[&DarkRestore1]" -eq "0"|&DarkRestBright;false
+    --?"[&DarkRestore1]" -eq "false"|&DarkRestBright;false
+    --&DarkRestNight|false
+    --?"[&DarkRestore2]" -eq "1"|&DarkRestNight;true
+    --?"[&DarkRestore2]" -eq "true"|&DarkRestNight;true
+    --&DarkRestEmitB|false
+    --?"[&DarkRestore3]" -eq "1"|&DarkRestEmitB;true
+    --?"[&DarkRestore3]" -eq "true"|&DarkRestEmitB;true
+    --&DarkRestEmitL|false
+    --?"[&DarkRestore4]" -eq "1"|&DarkRestEmitL;true
+    --?"[&DarkRestore4]" -eq "true"|&DarkRestEmitL;true
+    --!t:[&DarkTid]|has_bright_light_vision:[&DarkRestBright]|has_night_vision:[&DarkRestNight]|emits_bright_light:[&DarkRestEmitB]|emits_low_light:[&DarkRestEmitL]
+   --]|
+   --!a:[&DarkCharId]|!darkness:0|!DarknessSavedState:**|!Darkness_Sight_Exempt:**|!DarknessEmitsBright:**|!DarknessEmitsLow:**|!DarknessBrightDist:**|!DarknessLowDist:**|!DarknessSightPack:**|!DarknessVisionOff:**
+   --<|
   
   --:SetAbility|
    --~|array;objects:ability;AbilityArr;;[&AOETargetID]
@@ -151,4 +348,5 @@
    --~|array;objects:ability;AbilityArr;;[&SummonID]
     --!ability:[@AbilityArr(0)]|istokenaction:False
    --<|
+  
 }}
