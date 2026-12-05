@@ -6,7 +6,7 @@
   --#whisper|self,gm
 
   --/|Script Name : Inflict Wounds
-  --/|Version     : 1.1.1
+  --/|Version     : 1.1.2
   --/|Requires SC : ScriptCards Library 5Elib/snlib/Farsidelib
   --/|Author      : Farsidegallery
   --/|  
@@ -122,7 +122,6 @@
    --%target|foreach;Targets
    --#targettoken|[&target]
    --#emoteText|[*S:character_name] Casts [&SpellName] at Spell Level [&SpellLevel] at [*T:t-name]!
-   --?[*T:npc] -eq 1|=TargetAC;[*T:npc_ac]|=TargetAC;[*T:ac]
    -->far_CheckDamageModifiers|[*T:character_id];[&damageType];damageMod[*T:t-id];0;0;0
    -->LibSN_CHECK_STATUS_MARKER|[*T:t-id];[&HexMarker];HexMarkerFlag[*T:t-id];HexMarkerCount
    -->LibSN_CHECK_STATUS_MARKER|[*T:t-id];[&HexBladeMarker];HexBladeMarkerFlag[*T:t-id];HexBladeMarkerCount
@@ -143,6 +142,8 @@
    --?[&BaneMarkerFlag] -eq 1|&Baneroll;+ - 1d4 [Bane] |&Baneroll;
    
    --=AttackRoll[*T:t-id]|[$AttackDiceBase[*T:t-id]] + [*S:spell_attack_bonus] [Spell Attack Bonus] [&GlobalAttack] [&Baneroll] [&BardRoll]
+   -->far_OfferShieldReaction|[*T:t-id];[&SpellName]
+   -->far_ComputeTargetDefenseAC|[*T:t-id];TargetAC
 
    --?[$AttackDiceBase[*T:t-id]] -eq 20|>Crit
    --?[$AttackDiceBase[*T:t-id]] -eq 1|>Fumble
