@@ -6,7 +6,7 @@
   --#whisper|self,gm
 
   --/|Script Name : Chaos Bolt
-  --/|Version     : 1.0.7
+  --/|Version     : 1.0.8
   --/|Requires SC : ScriptCards Library 5Elib/snlib/Farsidelib
   --/|Author      : Farsidegallery
   --/|  
@@ -111,7 +111,6 @@
     --~|array;add;TargetList;[&SelectedTarget]
    --]|
    --&targets([$JumpCount])|[&SelectedTarget]
-   --?[*T:npc] -eq 1|=TargetAC;[*T:npc_ac]|=TargetAC;[*T:ac]
    -->LibSN_CHECK_STATUS_MARKER|[*T:t-id];[&HexMarker];HexMarkerFlag;HexMarkerCount
    -->LibSN_CHECK_STATUS_MARKER|[*T:t-id];[&HexBladeMarker];HexBladeMarkerFlag;HexBladeMarkerCount
    --+|[c]Choose Attack Type:[/c]
@@ -132,6 +131,8 @@
    --?[&BaneMarkerFlag] -eq 1|&Baneroll;+ - 1d4 [Bane] |&Baneroll;
    
    --=AttackRoll|[$AttackDiceBase] + [*S:spell_attack_bonus] [Spell Attack Bonus] [&GlobalAttack] [&Baneroll] [&BardRoll]
+   -->far_OfferShieldReaction|[*T:t-id];[&SpellName]
+   -->far_ComputeTargetDefenseAC|[*T:t-id];TargetAC
    
    --+Total Attack Roll |[b]#[$Shot][/b]: [$AttackRoll]
    --+|[br]
