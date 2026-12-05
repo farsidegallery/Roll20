@@ -2,7 +2,7 @@
   +++5Elib;snlib;Farsidelib+++	
   
   --/|Script Name : Eldritch Blast
-  --/|Version     : 2.0.7
+  --/|Version     : 2.0.8
   --/|Requires SC : TokenMod, SuperNotes (for template override only), ScriptCards Library 5Elib/snlib/Farsidelib
   --/|Author      : 
   --/|Modified By : Farsidegallery
@@ -121,7 +121,6 @@
    -->LibSN_CHECK_STATUS_MARKER|[*S:t-id];[&BardicMarker];BardicFlag;BardicCount
    -->LibSN_CHECK_STATUS_MARKER|[*S:t-id];[&BaneMarker];BaneMarkerFlag;BaneMarkerCount
    -->far_FIND_ACTIVE_GLOBAL_ATTACK_MODS|[*S:character_id];GlobalAttack
-   --?[*T:npc] -eq 1|=TargetAC;[*T:npc_ac]|=TargetAC;[*T:ac]
    -->far_CheckDamageModifiers|[*T:character_id];[&damageType];damageMod;0;0;0
 	 -->GetAttackType|
 	
@@ -145,6 +144,8 @@
    --?[&BaneMarkerFlag] -eq 1|&Baneroll;+ - 1d4 [Bane] |&Baneroll;
    
    --=AttackRoll|[$AttackDiceBase] + [*S:spell_attack_bonus] [Spell Attack Bonus] [&GlobalAttack] [&Baneroll] [&BardRoll]
+   -->far_OfferShieldReaction|[&ThisTarget];[&SpellName]
+   -->far_ComputeTargetDefenseAC|[&ThisTarget];TargetAC
 
    --/|Determine results|
 	 --+|[br]Total Attack Roll [b]#[$DisplayCount.Raw][/b]: [$AttackRoll]
