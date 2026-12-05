@@ -1,6 +1,6 @@
 !script {{
   --/|Script Name : Concentration
-  --/|Version     : 1.6.2
+  --/|Version     : 1.6.3
   --/|Requires SC : ScriptCards 3.0.25+, 5Elib/snlib/Farsidelib 1.5.2+ (this handout; other damage sources need not use Farsidelib)
   --/|
   --/|Trigger wiring: ScriptCards_Triggers ability change:graphic, listen_to_tokenmod|1. Paste macro into Triggers character ability. Never embed spell-switch tag syntax inside comments (ScriptCards parses comments for double-dash tags).
@@ -69,6 +69,8 @@
   --&ConcentrationMarker|[&ConcEntry_ConcentrationMarker]
   --&ConcGraphicNewHPMissing|0
   --&ConcDeathBypassSkip|0
+  --/|Prop/map tokens (no sheet race, not an NPC): same rule as spell target loops — ignore bar events.
+  --?"X[*[&GraphicOld_id]:race]" -eq "X" -and "[*[&GraphicOld_id]:npc]" -ninc "1"|SKIP
   -->ConcSkipIfNoDamageEvent|
 
   --/|TokenMod bar updates often omit or shorten GraphicOldstatusmarkers; use live token markers when building dead status.
